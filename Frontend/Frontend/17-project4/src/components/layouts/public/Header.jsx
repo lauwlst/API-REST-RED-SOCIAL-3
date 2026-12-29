@@ -1,18 +1,19 @@
-import React from 'react'
-import { Nav } from './Nav'
+
+import React from 'react';
+import { Nav } from './Nav';
 
 export const Header = () => {
-  return (
-    <header className="layout_navbar">
+    return (
+        <header className="layout__navbar">
 
-     <div className="navbar__header">
-                <a href="#" className="navbar__title">REACTSOCIAL</a>
-        </div>
+            <div className="navbar__header">
+                <a href="/social" className="navbar__title">
+                    REACTSOCIAL
+                </a>
+            </div>
 
-     <Nav/>
-
+            <Nav />
 
         </header>
-
-  )
-}
+    );
+};

@@ -10,9 +10,11 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "javascript-time-ago": "^2.6.4",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
-    "react-router-dom": "^7.18.2"
+    "react-router-dom": "^7.18.2",
+    "react-time-ago": "^7.4.4"
   },
   "devDependencies": {
     "@types/react": "^19.2.17",

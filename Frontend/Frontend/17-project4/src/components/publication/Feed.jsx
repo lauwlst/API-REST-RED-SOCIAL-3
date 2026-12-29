@@ -1,58 +1,106 @@
-import React, { useEffect } from 'react'
-import { useState } from 'react';
-import avatar from '../../assets/img/user.png';
-import { useParams } from "react-router-dom";
+import React, { useEffect, useState, useCallback } from 'react';
 import { Global } from '../../helpers/Global';
-import { Link } from 'react-router-dom';
-import useAuth from '../../hooks/useAuth';
 import { PublicationList } from '../publication/PublicationList';
 
 export const Feed = () => {
-    const { auth } = useAuth();
+
     const [publications, setPublications] = useState([]);
     const [page, setPage] = useState(1);
     const [more, setMore] = useState(true);
-    const params = useParams();
+    const [loading, setLoading] = useState(false);
+    const [error, setError] = useState('');
+
+    const getPublications = useCallback(async (nextPage = 1, showNews = false) => {
+
+        if (loading) return;
+
+        setLoading(true);
+        setError('');
+
+        try {
+
+            const request = await fetch(
+                Global.url + "publication/feed/" + nextPage,
+                {
+                    method: "GET",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "Authorization": `Bearer ${localStorage.getItem("token")}`
+                    }
+                }
+            );
+
+            const data = await request.json();
+
+            if (!request.ok || data.status !== "success") {
+                throw new Error(data.message || "Error al cargar publicaciones");
+            }
+
+            const newPublications = data.publications || [];
+
+            setPublications(previous => {
+
+                if (showNews || nextPage === 1) {
+                    return newPublications;
+                }
+
+                const existingIds = new Set(previous.map(pub => pub._id));
+
+                return [
+                    ...previous,
+                    ...newPublications.filter(pub => !existingIds.has(pub._id))
+                ];
+            });
+
+            setPage(nextPage);
+
+            setMore(nextPage < data.pages);
+
+        } catch (error) {
+
+            console.error("Error cargando publicaciones:", error);
+            setError(error.message || "No se han podido cargar las publicaciones");
+
+        } finally {
+
+            setLoading(false);
+
+        }
+
+    }, [loading]);
 
     useEffect(() => {
-        getPublications(1, false);
+        getPublications(1, true);
     }, []);
- const getPublications = async (nextPage = 1, showNews = false) => {
-    if(showNews){
-        setPublications([]);
-        setPage(1);
-        nextPage = 1;
-    }
-        const request = await fetch(Global.url + "publication/feed/" + nextPage, {
-            method: "GET",
-            headers: {
-                "Content-type": "application/json",
-                "Authorization": `Bearer ${localStorage.getItem("token")}`
-            }
-        });
-        const data = await request.json();
-        if (data.status == "success") {
-            let newPublications = data.publications;
-            if (!showNews && publications.length >= 1) {
-                newPublications = [...publications, ...data.publications];
-            }
 
-            setPublications(newPublications);
-            if (!showNews && publications.length >= (data.total - data.publications.length)) {
-                setMore(false);
-            }
-             if (data.pages <= 1) {
-                setMore(false);
-            }
+    const nextPage = () => {
+        if (!loading && more) {
+            getPublications(page + 1);
         }
-    }
+    };
 
     return (
-        <>
+        <div className="feed-page">
+
             <header className="content__header">
-                <h1 className="content__title">Timeline</h1>
-                <button className="content__button" onClick={() =>getPublications(1, true)}>Mostrar nuevas</button>
+                <h1 className="content__title">
+                    Timeline
+                </h1>
+
+                <button
+                    className="content__button"
+                    onClick={() => getPublications(1, true)}
+                    disabled={loading}
+                >
+                    Mostrar nuevas
+                </button>
             </header>
+
+            {error && (
+                <div className="alert alert-danger">
+                    {error}
+                </div>
+            )}
 
             <PublicationList
                 publications={publications}
@@ -61,10 +109,17 @@ export const Feed = () => {
                 setPage={setPage}
                 more={more}
                 setMore={setMore}
+                loading={loading}
+                nextPage={nextPage}
             />
-                      <br />
-        </>
-    )
-}
 
+            {loading && (
+                <p className="feed-loading">
+                    Cargando publicaciones...
+                </p>
+            )}
+
+        </div>
+    );
+};
            
