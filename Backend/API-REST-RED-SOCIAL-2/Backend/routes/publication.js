@@ -1,33 +1,90 @@
+
 const express = require("express");
 const router = express.Router();
 const multer = require("multer");
 
-const PublicationContoller = require("../controllers/publication");
+const PublicationController = require("../controllers/publication");
 const check = require("../middlewares/auth");
 
-// Configuracion de subida
+// CONFIGURACION DE IMAGENES
 const storage = multer.diskStorage({
+
     destination: (req, file, cb) => {
-        cb(null, "./uploads/publications/")
+        cb(null, "./uploads/publications/");
     },
+
     filename: (req, file, cb) => {
-        cb(null, "pub-"+Date.now()+"-"+file.originalname);
+        cb(null, "pub-" + Date.now() + "-" + file.originalname);
     }
+
 });
 
-const uploads = multer({storage});
+const uploads = multer({ storage });
 
-// Definir rutas
-router.get("/prueba-publication", PublicationContoller.pruebaPublication);
-router.post("/save", check.auth, PublicationContoller.save);
-router.get("/detail/:id", check.auth, PublicationContoller.detail);
-router.delete("/remove/:id", check.auth, PublicationContoller.remove);
-router.get("/user/:id/:page", check.auth, PublicationContoller.user);
-router.get("/user/:id", check.auth, PublicationContoller.user);
-router.post("/upload/:id", [check.auth, uploads.single("file0")], PublicationContoller.upload);
-router.get("/media/:file", PublicationContoller.media); //cambio
-router.get("/feed/:page", check.auth, PublicationContoller.feed);
-router.get("/feed", check.auth, PublicationContoller.feed);
+// RUTAS DE PUBLICACIONES
 
-// Exportar router
+router.get(
+    "/prueba-publication",
+    PublicationController.pruebaPublication
+);
+
+router.post(
+    "/save",
+    check.auth,
+    PublicationController.save
+);
+
+router.get(
+    "/detail/:id",
+    check.auth,
+    PublicationController.detail
+);
+
+// ELIMINAR PUBLICACION
+router.delete(
+    "/remove/:id",
+    check.auth,
+    PublicationController.remove
+);
+
+// PUBLICACIONES DE USUARIOS
+router.get(
+    "/user/:id/:page",
+    check.auth,
+    PublicationController.user
+);
+
+router.get(
+    "/user/:id",
+    check.auth,
+    PublicationController.user
+);
+
+// SUBIR IMAGEN
+router.post(
+    "/upload/:id",
+    [check.auth, uploads.single("file0")],
+    PublicationController.upload
+);
+
+// MOSTRAR IMAGEN
+router.get(
+    "/media/:file",
+    PublicationController.media
+);
+
+// FEED
+router.get(
+    "/feed/:page",
+    check.auth,
+    PublicationController.feed
+);
+
+router.get(
+    "/feed",
+    check.auth,
+    PublicationController.feed
+);
+
+// EXPORTAR RUTAS
 module.exports = router;

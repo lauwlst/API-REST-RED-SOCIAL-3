@@ -1,260 +1,365 @@
-// Importar modulos
+// IMPORTAR MODULOS
 const fs = require("fs");
 const path = require("path");
 
-// Importar modelos
+// IMPORTAR MODELOS
 const Publication = require("../models/publication");
 
-// Importar servicios
+// IMPORTAR SERVICIOS
 const followService = require("../services/followService");
 
-// Acciones de prueba
+// ACCION DE PRUEBA
 const pruebaPublication = (req, res) => {
+
     return res.status(200).send({
         message: "Mensaje enviado desde: controllers/publication.js"
     });
-}
 
-// Guardar publicacion
-const save = (req, res) => {
-    // Recoger datos del body
+};
+
+// GUARDAR PUBLICACION
+const save = async (req, res) => {
+
     const params = req.body;
 
-    // SI no me llegan dar respuesta negativa
-    if (!params.text) return res.status(400).send({ status: "error", "message": "Debes enviar el texto de la publicacion." });
+    if (!params.text || !params.text.trim()) {
+        return res.status(400).send({
+            status: "error",
+            message: "Debes enviar el texto de la publicacion."
+        });
+    }
 
-    // Crear y rellenar el objeto del modelo
-    let newPublication = new Publication(params);
-    newPublication.user = req.user.id;
+    try {
 
-    // Guardar objeto en bbdd
-    newPublication.save((error, publicationStored) => {
+        let newPublication = new Publication({
+            text: params.text.trim(),
+            user: req.user.id
+        });
 
-        if (error || !publicationStored) return res.status(400).send({ status: "error", "message": "No se ha guardado la publicación." });
+        const publicationStored = await newPublication.save();
 
-        // Devolver respuesta
         return res.status(200).send({
             status: "success",
-            message: "Publicación guardada",
+            message: "Publicacion guardada",
             publicationStored
         });
-    });
-}
 
-// Sacar una publicacion
-const detail = (req, res) => {
-    // Sacar id de publicacion de la url
+    } catch (error) {
+
+        console.error("Error guardando publicacion:", error);
+
+        return res.status(500).send({
+            status: "error",
+            message: "No se ha guardado la publicacion."
+        });
+
+    }
+
+};
+
+// SACAR UNA PUBLICACION
+const detail = async (req, res) => {
+
     const publicationId = req.params.id;
 
-    // Find con la condicion del id
-    Publication.findById(publicationId, (error, publicationStored) => {
+    try {
 
-        if (error || !publicationStored) {
+        const publicationStored = await Publication.findById(publicationId);
+
+        if (!publicationStored) {
             return res.status(404).send({
                 status: "error",
                 message: "No existe la publicacion"
-            })
+            });
         }
 
-        // Devolver respuesta
         return res.status(200).send({
             status: "success",
             message: "Mostrar publicacion",
             publication: publicationStored
         });
-    });
-}
 
-// Eliminar publicaciones
-const remove = (req, res) => {
-    // Sacar el id del publicacion a eliminar
+    } catch (error) {
+
+        console.error("Error obteniendo publicacion:", error);
+
+        return res.status(404).send({
+            status: "error",
+            message: "No existe la publicacion"
+        });
+
+    }
+
+};
+
+// ELIMINAR PUBLICACION
+const remove = async (req, res) => {
+
     const publicationId = req.params.id;
 
-    // Find y luego un remove
-    Publication.find({ "user": req.user.id, "_id": publicationId }).remove(error => {
-        if (error) {
-            return res.status(500).send({
+    try {
+
+        const publicationDeleted = await Publication.findOneAndDelete({
+            _id: publicationId,
+            user: req.user.id
+        });
+
+        if (!publicationDeleted) {
+
+            return res.status(404).send({
                 status: "error",
-                message: "No se ha eliminado la publicacion"
+                message: "Publicacion no encontrada o no tienes permiso para eliminarla"
             });
+
         }
 
-        // Devolver respuesta
+        // Eliminar también la imagen asociada, si existe
+        if (publicationDeleted.file) {
+
+            const filePath = path.join(
+                __dirname,
+                "../uploads/publications/",
+                path.basename(publicationDeleted.file)
+            );
+
+            fs.unlink(filePath, (error) => {
+                if (error && error.code !== "ENOENT") {
+                    console.error("Error eliminando imagen:", error);
+                }
+            });
+
+        }
+
         return res.status(200).send({
             status: "success",
-            message: "Eliminar publicacion",
-            publication: publicationId
+            message: "Publicacion eliminada correctamente",
+            publication: publicationDeleted
         });
-    });
 
-}
+    } catch (error) {
 
-// listar publicaciones de un usuario
-const user = (req, res) => {
-    // Sacar el id de usuario
+        console.error("ERROR AL ELIMINAR PUBLICACION:", error);
+
+        return res.status(500).send({
+            status: "error",
+            message: "Error interno al eliminar la publicacion"
+        });
+
+    }
+
+};
+
+// LISTAR PUBLICACIONES DE UN USUARIO
+const user = async (req, res) => {
+
     const userId = req.params.id;
 
-    // Controlar la pagina
-    let page = 1;
-
-    if (req.params.page) page = req.params.page
+    let page = parseInt(req.params.page) || 1;
 
     const itemsPerPage = 5;
 
-    // Find, populate, ordenar, paginar
-    Publication.find({ "user": userId })
-        .sort("-created_at")
-        .populate('user', '-password -__v -role -email')
-        .paginate(page, itemsPerPage, (error, publications, total) => {
+    try {
 
-            if (error || !publications || publications.length <= 0) {
-                return res.status(404).send({
-                    status: "error",
-                    message: "No hay publicaciones para mostrar"
-                });
-            }
-
-            // Devolver respuesta
-            return res.status(200).send({
-                status: "success",
-                message: "Publicaciones del perfil de un usuario",
-                page,
-                total,
-                pages: Math.ceil(total / itemsPerPage),
-                publications,
-
-            });
+        const total = await Publication.countDocuments({
+            user: userId
         });
-}
 
-// Subir ficheros
-const upload = (req, res) => {
-    // Sacar publication id
+        const publications = await Publication.find({
+            user: userId
+        })
+            .sort({ created_at: -1 })
+            .populate("user", "-password -__v -role -email")
+            .skip((page - 1) * itemsPerPage)
+            .limit(itemsPerPage);
+
+        return res.status(200).send({
+            status: "success",
+            message: "Publicaciones del perfil de un usuario",
+            page,
+            total,
+            pages: Math.ceil(total / itemsPerPage),
+            publications
+        });
+
+    } catch (error) {
+
+        console.error("Error obteniendo publicaciones:", error);
+
+        return res.status(500).send({
+            status: "error",
+            message: "Error al obtener las publicaciones"
+        });
+
+    }
+
+};
+
+// SUBIR FICHEROS
+const upload = async (req, res) => {
+
     const publicationId = req.params.id;
 
-    // Recoger el fichero de imagen y comprobar que existe
     if (!req.file) {
         return res.status(404).send({
             status: "error",
-            message: "Petición no incluye la imagen"
+            message: "Peticion no incluye la imagen"
         });
     }
 
-    // Conseguir el nombre del archivo
-    let image = req.file.originalname;
+    const image = req.file.originalname;
 
-    // Sacar la extension del archivo
-    const imageSplit = image.split("\.");
-    const extension = imageSplit[1];
+    const imageSplit = image.split(".");
+    const extension = imageSplit[imageSplit.length - 1].toLowerCase();
 
-    // Comprobar extension
-    if (extension != "png" && extension != "jpg" && extension != "jpeg" && extension != "gif") {
+    if (
+        extension !== "png" &&
+        extension !== "jpg" &&
+        extension !== "jpeg" &&
+        extension !== "gif"
+    ) {
 
-        // Borrar archivo subido
-        const filePath = req.file.path;
-        const fileDeleted = fs.unlinkSync(filePath);
+        fs.unlink(req.file.path, () => {});
 
-        // Devolver respuesta negativa
         return res.status(400).send({
             status: "error",
-            message: "Extensión del fichero invalida"
+            message: "Extension del fichero invalida"
         });
+
     }
 
-    // Si si es correcta, guardar imagen en bbdd
-    Publication.findOneAndUpdate({ "user": req.user.id, "_id": publicationId }, { file: req.file.filename }, { new: true }, (error, publicationUpdated) => {
-        if (error || !publicationUpdated) {
-            return res.status(500).send({
+    try {
+
+        const publicationUpdated = await Publication.findOneAndUpdate(
+            {
+                user: req.user.id,
+                _id: publicationId
+            },
+            {
+                file: req.file.filename
+            },
+            {
+                new: true
+            }
+        );
+
+        if (!publicationUpdated) {
+
+            fs.unlink(req.file.path, () => {});
+
+            return res.status(404).send({
                 status: "error",
-                message: "Error en la subida del avatar"
-            })
+                message: "Publicacion no encontrada"
+            });
+
         }
 
-        // Devolver respuesta
         return res.status(200).send({
             status: "success",
             publication: publicationUpdated,
-            file: req.file,
+            file: req.file
         });
-    });
 
-}
+    } catch (error) {
 
-// Devolver archivos multimedia imagenes
+        console.error("Error subiendo imagen:", error);
+
+        return res.status(500).send({
+            status: "error",
+            message: "Error en la subida de la imagen"
+        });
+
+    }
+
+};
+
+// DEVOLVER ARCHIVOS MULTIMEDIA
 const media = (req, res) => {
-    // Sacar el parametro de la url
+
     const file = req.params.file;
 
-    // Montar el path real de la imagen
-    const filePath = "./uploads/publications/" + file;
+    const filePath = path.join(
+        __dirname,
+        "../uploads/publications/",
+        path.basename(file)
+    );
 
-    // Comprobar que existe
-    fs.stat(filePath, (error, exists) => {
+    fs.stat(filePath, (error, stats) => {
 
-        if (!exists) {
+        if (error || !stats.isFile()) {
+
             return res.status(404).send({
                 status: "error",
                 message: "No existe la imagen"
             });
+
         }
 
-        // Devolver un file
         return res.sendFile(path.resolve(filePath));
+
     });
 
-}
+};
 
-// Listar todas las publicaciones (FEED)
+// LISTAR PUBLICACIONES DEL FEED
 const feed = async (req, res) => {
-    // Sacar la pagina actual
-    let page = 1;
 
-    if (req.params.page) {
-        page = req.params.page;
-    }
+    let page = parseInt(req.params.page) || 1;
 
-    // Establecer numero de elementos por pagina
-    let itemsPerPage = 5;
+    const itemsPerPage = 5;
 
-    // Sacar un array de identificadores de usuarios que yo sigo como usuario logueado
     try {
+
+        // Obtener usuarios que sigue el usuario conectado
         const myFollows = await followService.followUserIds(req.user.id);
 
-        // Find a publicaciones in, ordenar, popular, paginar
-        const publications = Publication.find({ user: myFollows.following })
+        // Comprobar los usuarios seguidos
+        const following = (myFollows.following || []).map(id => id.toString());
+
+        // Añadir al propio usuario
+        following.push(req.user.id.toString());
+
+        // Evitar identificadores duplicados
+        const uniqueFollowing = [...new Set(following)];
+
+        // Filtrar publicaciones propias y de usuarios seguidos
+        const filter = {
+            user: {
+                $in: uniqueFollowing
+            }
+        };
+
+        const total = await Publication.countDocuments(filter);
+
+        const publications = await Publication.find(filter)
             .populate("user", "-password -role -__v -email")
-            .sort("-created_at")
-            .paginate(page, itemsPerPage, (error, publications, total) => {
+            .sort({ created_at: -1 })
+            .skip((page - 1) * itemsPerPage)
+            .limit(itemsPerPage);
 
-                if(error || !publications){
-                    return res.status(500).send({
-                        status: "error",
-                        message: "No hay publicaciones para mostrar",
-                    });
-                }
-
-                return res.status(200).send({
-                    status: "success",
-                    message: "Feed de publicaciones",
-                    following: myFollows.following,
-                    total,
-                    page,
-                    pages: Math.ceil(total / itemsPerPage),
-                    publications
-                });
-            });
+        return res.status(200).send({
+            status: "success",
+            message: "Feed de publicaciones",
+            following: uniqueFollowing,
+            total,
+            page,
+            pages: Math.ceil(total / itemsPerPage),
+            publications
+        });
 
     } catch (error) {
 
+        console.error("Error obteniendo feed:", error);
+
         return res.status(500).send({
             status: "error",
-            message: "Error al obtener usuarios que sigues",
+            message: "Error al obtener el feed"
         });
+
     }
 
-}
+};
 
-// Exportar acciones
+// EXPORTAR ACCIONES
 module.exports = {
     pruebaPublication,
     save,
@@ -264,4 +369,4 @@ module.exports = {
     upload,
     media,
     feed
-}
+};

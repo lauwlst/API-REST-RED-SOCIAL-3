@@ -111,7 +111,7 @@ const login = async (req, res) => {
             status: "success",
             message: "Te has identificado correctamente",
             user: {
-                id: user._id,
+                _id: user._id,
                 name: user.name,
                 nick: user.nick
             },

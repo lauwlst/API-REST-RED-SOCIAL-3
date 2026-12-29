@@ -1,19 +1,32 @@
-const {Schema, model} = require("mongoose");
+const { Schema, model } = require("mongoose");
 
 const PublicationSchema = Schema({
+
     user: {
         type: Schema.ObjectId,
-        ref: "User"
+        ref: "User",
+        required: true
     },
+
     text: {
         type: String,
         required: true
     },
-    file: String,
+
+    file: {
+        type: String,
+        default: null
+    },
+
     created_at: {
         type: Date,
         default: Date.now
     }
+
 });
 
-module.exports = model("Publication", PublicationSchema, "publications");
+module.exports = model(
+    "Publication",
+    PublicationSchema,
+    "publications"
+);

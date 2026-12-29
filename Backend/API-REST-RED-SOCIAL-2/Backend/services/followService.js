@@ -30,20 +30,31 @@ const followUserIds = async (identityUserId) => {
         }
 
     } catch (error) {
-        return {};
+        return {
+            following: [],
+            followers: []
+        };
     }
 }
 
 const followThisUser = async (identityUserId, profileUserId) => {
-    // Sacar info seguimiento
-    let following = await Follow.findOne({ "user": identityUserId, "followed": profileUserId });
+    try {
+        // Sacar info seguimiento
+        let following = await Follow.findOne({ "user": identityUserId, "followed": profileUserId });
 
-    let follower = await Follow.findOne({ "user": profileUserId, "followed": identityUserId });
+        let follower = await Follow.findOne({ "user": profileUserId, "followed": identityUserId });
 
-    return {
-        following,
-        follower
-    };
+        return {
+            following,
+            follower
+        };
+
+    } catch (error) {
+        return {
+            following: null,
+            follower: null
+        };
+    }
 }
 
 module.exports = {
